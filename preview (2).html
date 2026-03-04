@@ -1,0 +1,1481 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Short Stay in Hell - Babel v5</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; background: #000; overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    #wrap { position: relative; width: 100vw; height: 100vh; }
+    canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+
+    #hud { position: absolute; inset: 0; pointer-events: none; color: rgba(230,230,230,0.92); text-shadow: 0 1px 0 rgba(0,0,0,0.9); }
+    #hud .topLeft {
+      position: absolute; left: 14px; top: 12px;
+      font-size: 12px; line-height: 1.35;
+      background: rgba(0,0,0,0.35);
+      padding: 10px 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 10px;
+      max-width: 640px;
+    }
+    #hud .bottom {
+      position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+      font-size: 12px;
+      background: rgba(0,0,0,0.45);
+      padding: 10px 12px;
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 10px;
+      min-width: 640px;
+      text-align: center;
+    }
+    #msg { display: inline-block; opacity: 0; transition: opacity 180ms ease; color: rgba(255, 220, 220, 0.95); }
+    #hint { color: rgba(210,210,210,0.85); }
+
+    #crosshair {
+      position: absolute; left: 50%; top: 50%;
+      width: 14px; height: 14px;
+      transform: translate(-50%,-50%);
+      opacity: 0.78;
+    }
+    #crosshair:before, #crosshair:after {
+      content:"";
+      position:absolute;
+      background: rgba(255,255,255,0.70);
+      box-shadow: 0 0 10px rgba(255,255,255,0.20);
+    }
+    #crosshair:before { left: 6px; top: 0; width: 2px; height: 14px; }
+    #crosshair:after  { left: 0; top: 6px; width: 14px; height: 2px; }
+
+    #overlay {
+      position:absolute; inset:0;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0.0) 0%, rgba(0,0,0,0.55) 70%, rgba(0,0,0,0.86) 100%);
+      pointer-events:none;
+      mix-blend-mode: multiply;
+      opacity: 0.52;
+    }
+
+    #titleCard {
+      position:absolute; inset:0;
+      display:flex; align-items:center; justify-content:center;
+      background: rgba(0,0,0,0.78);
+      backdrop-filter: blur(2px);
+      color: rgba(240,240,240,0.92);
+      z-index: 2;
+    }
+    .card {
+      width: min(980px, 92vw);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 18px 20px;
+      background: rgba(10,10,10,0.75);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+    }
+    .card h1 { margin: 0 0 8px 0; font-size: 18px; letter-spacing: 0.6px; font-weight: 700; }
+    .card p { margin: 8px 0; font-size: 13px; line-height: 1.45; color: rgba(220,220,220,0.9); }
+    .kbd {
+      display:inline-block; padding: 1px 6px; border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      font-size: 12px;
+    }
+    .btnRow { display:flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    button {
+      pointer-events:auto; cursor:pointer; font-family: inherit; font-size: 13px;
+      padding: 10px 12px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      color: rgba(240,240,240,0.92);
+    }
+    button:hover { background: rgba(255,255,255,0.10); }
+    .small { opacity: 0.8; font-size: 12px; }
+
+    .barWrap {
+      margin-top: 8px;
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 10px;
+      overflow: hidden;
+      height: 10px;
+      background: rgba(255,255,255,0.04);
+    }
+    .barFill {
+      height: 100%;
+      width: 0%;
+      background: rgba(255, 80, 80, 0.75);
+      box-shadow: 0 0 12px rgba(255, 70, 70, 0.22);
+    }
+
+    #minimap {
+      position:absolute; right: 14px; top: 12px;
+      width: 220px; height: 220px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(0,0,0,0.35);
+      display: none;
+      pointer-events:none;
+      overflow:hidden;
+    }
+    #minimap canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div class="topLeft" id="stats"></div>
+
+    <div id="minimap"><canvas id="mapc" width="128" height="128"></canvas></div>
+
+    <div class="bottom">
+      <span id="hint">
+        Read wall: <span class="kbd">E</span> |
+        Teleport rest: <span class="kbd">T</span> |
+        Map: <span class="kbd">M</span> |
+        Save: <span class="kbd">P</span> |
+        Load: <span class="kbd">L</span> |
+        New run: <span class="kbd">R</span>
+      </span>
+      <span id="msg"></span>
+    </div>
+  </div>
+
+  <div id="overlay"></div>
+
+  <div id="titleCard">
+    <div class="card">
+      <h1>Babel v5</h1>
+      <p>
+        Each wall tile has <b>10 titles</b> sampled from the 27-character space (space + A–Z), length <b>20</b>.
+        Floors generate on demand and only their seeds are saved.
+      </p>
+      <p class="small">
+        Move: <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> |
+        Sprint: <span class="kbd">Shift</span> |
+        Turn: mouse (optional) or <span class="kbd">←</span><span class="kbd">→</span> |
+        Use/Read: <span class="kbd">E</span> |
+        Teleport: <span class="kbd">T</span>
+      </p>
+      <div class="btnRow">
+        <button id="startBtn">Enter the stacks</button>
+        <button id="toggleMouseBtn">Enable mouse look</button>
+        <button id="newBtn">New run</button>
+        <button id="loadBtn">Load</button>
+      </div>
+      <p class="small" id="saveMeta" style="margin-top: 10px;"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ------------------------------------------------------------
+  // Core goals:
+  // - Alphabet: 27 chars = " " + A-Z
+  // - Title length: 20
+  // - Each wall tile exposes 10 slots (0..9)
+  // - Floors are generated on demand, saved as seeds only
+  // ------------------------------------------------------------
+
+  const TARGET_TITLE = "A SHORT STAY IN HELL"; // we will compare uppercase in our alphabet rules
+
+  const MAP_W = 65;
+  const MAP_H = 65;
+
+  const RENDER_W = 320;
+  const RENDER_H = 180;
+  const FOV = Math.PI / 3;
+  const MAX_DIST = 30;
+
+  // Tiles:
+  // 0 floor, 1 wall (book wall), 2 stairs up, 3 stairs down, 4 hole, 5 bed, 6 rest wall, 7 rest floor
+  const T_FLOOR=0, T_WALL=1, T_UP=2, T_DOWN=3, T_HOLE=4, T_BED=5, T_RESTWALL=6, T_RESTFLOOR=7;
+
+  const SAVE_KEY = "hell_library_save_v5";
+
+  // Generation tuning
+  const STAIRS_PER_FLOOR = 10;           // how many up links on each floor (down links come from floor+1)
+  const REST_ROOMS_PER_FLOOR = 3;
+
+  // Despair tuning (slow)
+  const DESPAIR_BASE_PER_SEC = 0.11;
+  const DESPAIR_DEPTH_EXTRA = 0.015;     // each deeper level increases despair gain slightly
+  const DESPAIR_READ_COST = 0.18;
+  const DESPAIR_FALL_SPIKE = 9;
+  const DESPAIR_HALLUCINATION_START = 75;
+
+  // Marker tuning (stairs visibility)
+  const MARKER_SCAN_RADIUS = 14;         // scan larger area
+  const MARKER_MAX_DIST = 20;            // render further
+  const MARKER_SCALE = 1.35;             // bigger pillars
+
+  // ------------------------------------------------------------
+  // DOM
+  // ------------------------------------------------------------
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d", { alpha: false });
+
+  const statsEl = document.getElementById("stats");
+  const msgEl = document.getElementById("msg");
+  const overlayEl = document.getElementById("overlay");
+
+  const titleCard = document.getElementById("titleCard");
+  const startBtn = document.getElementById("startBtn");
+  const toggleMouseBtn = document.getElementById("toggleMouseBtn");
+  const newBtn = document.getElementById("newBtn");
+  const loadBtn = document.getElementById("loadBtn");
+  const saveMetaEl = document.getElementById("saveMeta");
+
+  const minimapWrap = document.getElementById("minimap");
+  const mapCanvas = document.getElementById("mapc");
+  const mapCtx = mapCanvas.getContext("2d", { alpha: false });
+
+  const off = document.createElement("canvas");
+  off.width = RENDER_W;
+  off.height = RENDER_H;
+  const octx = off.getContext("2d", { alpha: false });
+
+  function resize() {
+    canvas.width = Math.floor(window.innerWidth);
+    canvas.height = Math.floor(window.innerHeight);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // ------------------------------------------------------------
+  // RNG
+  // ------------------------------------------------------------
+  function mulberry32(seed) {
+    return function() {
+      let t = seed += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function rInt(rng, a,b){ return Math.floor(rng()*(b-a+1))+a; }
+  function choice(rng, arr){ return arr[Math.floor(rng()*arr.length)]; }
+  function wrapAngle(a){ while(a<-Math.PI)a+=Math.PI*2; while(a>Math.PI)a-=Math.PI*2; return a; }
+  function idx(x,y){ return y*MAP_W + x; }
+  function keyXY(l,x,y){ return `${l},${x},${y}`; }
+
+  // ------------------------------------------------------------
+  // 27-char alphabet mapping
+  // digits 0..26 => " " + "A".."Z"
+  // ------------------------------------------------------------
+  const ALPH = [" "];
+  for (let i=0;i<26;i++) ALPH.push(String.fromCharCode(65+i));
+  const TITLE_LEN = 20;
+
+  // Use a strong-ish 64-bit mix (BigInt) to derive digits.
+  // We generate the 20 base-27 digits by repeated mixing.
+  function splitmix64(x) {
+    x = (x + 0x9E3779B97F4A7C15n) & 0xFFFFFFFFFFFFFFFFn;
+    let z = x;
+    z = (z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n & 0xFFFFFFFFFFFFFFFFn;
+    z = (z ^ (z >> 27n)) * 0x94D049BB133111EBn & 0xFFFFFFFFFFFFFFFFn;
+    z = z ^ (z >> 31n);
+    return [z & 0xFFFFFFFFFFFFFFFFn, x];
+  }
+
+  // Deterministic title from (globalSeed, floorSeed, wallX, wallY, slot)
+  // Produces a length-20 string over the 27-character alphabet.
+  function titleForWallSlot(globalSeed32, floorSeed32, x, y, slot) {
+    // build a unique-ish 64-bit state
+    let s = (BigInt(globalSeed32 >>> 0) << 32n) ^ BigInt(floorSeed32 >>> 0);
+    s = (s ^ (BigInt(x & 0xFFFF) << 48n) ^ (BigInt(y & 0xFFFF) << 32n) ^ (BigInt(slot & 0xFF) << 24n)) & 0xFFFFFFFFFFFFFFFFn;
+
+    let out = "";
+    let state = s;
+    for (let i = 0; i < TITLE_LEN; i++) {
+      const [z, next] = splitmix64(state);
+      state = next;
+      // digit 0..26
+      const d = Number(z % 27n);
+      out += ALPH[d];
+    }
+    return out;
+  }
+
+  function normalizeToAlphabet27(s) {
+    // not used for generation, only for comparing the target
+    return s.toUpperCase().replace(/[^A-Z ]/g, " ").slice(0, TITLE_LEN).padEnd(TITLE_LEN, " ");
+  }
+  const TARGET_NORM = normalizeToAlphabet27(TARGET_TITLE);
+
+  // ------------------------------------------------------------
+  // Save model
+  // ------------------------------------------------------------
+  let globalSeed = (Date.now() >>> 0);
+
+  // floorSeeds: Map<level:int, seed32>
+  // floorCache: Map<level:int, Uint8Array tiles>
+  const floorSeeds = new Map();
+  const floorCache = new Map();
+
+  // stairs: Map< "lvl,x,y" -> {lvl,x,y} >
+  // links created deterministically from floor seeds for each pair (lvl <-> lvl+1)
+  const stairLinks = new Map();
+
+  // Perfect memory / progress
+  const visited = new Set();
+
+  // Per-wall "slot memory": which of the 10 titles you last looked at for that wall
+  const wallSlot = new Map(); // key "lvl,x,y" -> 0..9
+
+  // Target is one specific wall location (picked once at new run). Guaranteed to exist when read.
+  let targetKey = null;
+
+  // Rest anchor
+  let lastRest = null; // {lvl,x,y}
+  let wasInRest = false;
+
+  const player = {
+    x: 2.5, y: 2.5, a: 0,
+    level: 0,
+    checked: 0,
+    found: false,
+    timeInStacks: 0,
+    despair: 0,
+    falling: 0
+  };
+
+  let minimapOn = false;
+
+  // ------------------------------------------------------------
+  // Floor generation (typed)
+  // ------------------------------------------------------------
+  function getFloorSeed(lvl) {
+    if (floorSeeds.has(lvl)) return floorSeeds.get(lvl);
+    // Create a brand new seed for this floor and store it (small save)
+    // Use globalSeed and lvl with some entropy so floors differ
+    const s = (globalSeed ^ ((lvl * 2654435761) >>> 0) ^ ((Math.random()*0xFFFFFFFF)>>>0)) >>> 0;
+    floorSeeds.set(lvl, s);
+    return s;
+  }
+
+  function getFloor(lvl) {
+    if (floorCache.has(lvl)) return floorCache.get(lvl);
+    const seed32 = getFloorSeed(lvl);
+    const rng = mulberry32(seed32);
+    const map = genFloorFromRng(lvl, rng);
+    floorCache.set(lvl, map);
+
+    // build stairs and rest rooms on this floor (derived from rng)
+    placeRestRoomsOnFloor(lvl, map, rng);
+    ensureStairsForLevel(lvl, map);
+
+    return map;
+  }
+
+  function tileAt(lvl, x, y) {
+    if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return T_WALL;
+    const f = getFloor(lvl);
+    return f[idx(x,y)];
+  }
+  function setTile(lvl, x, y, t) {
+    const f = getFloor(lvl);
+    f[idx(x,y)] = t;
+  }
+  function isWall(lvl, x, y) {
+    const t = tileAt(lvl, x, y);
+    return t === T_WALL || t === T_RESTWALL;
+  }
+  function isWalkable(t) {
+    return t === T_FLOOR || t === T_UP || t === T_DOWN || t === T_HOLE || t === T_BED || t === T_RESTFLOOR;
+  }
+  function isRestTile(t) { return t === T_RESTFLOOR || t === T_BED; }
+
+  function genFloorFromRng(lvl, rng) {
+    const map = new Uint8Array(MAP_W * MAP_H);
+    map.fill(T_WALL);
+
+    function carve(x,y) {
+      if (x <= 0 || y <= 0 || x >= MAP_W-1 || y >= MAP_H-1) return;
+      map[idx(x,y)] = T_FLOOR;
+    }
+
+    // random walk carve
+    let cx = rInt(rng, 2, MAP_W-3), cy = rInt(rng, 2, MAP_H-3);
+    carve(cx, cy);
+
+    const steps = MAP_W * MAP_H * 6;
+    for (let i = 0; i < steps; i++) {
+      const dir = rInt(rng, 0, 3);
+      if (dir === 0) cx++;
+      if (dir === 1) cx--;
+      if (dir === 2) cy++;
+      if (dir === 3) cy--;
+      cx = clamp(cx, 2, MAP_W-3);
+      cy = clamp(cy, 2, MAP_H-3);
+      carve(cx, cy);
+
+      if (rng() < 0.015) {
+        const rw = rInt(rng, 3, 6), rh = rInt(rng, 3, 6);
+        const rx = clamp(cx - Math.floor(rw/2), 2, MAP_W-3-rw);
+        const ry = clamp(cy - Math.floor(rh/2), 2, MAP_H-3-rh);
+        for (let yy = ry; yy < ry + rh; yy++) for (let xx = rx; xx < rx + rw; xx++) carve(xx, yy);
+      }
+    }
+
+    // center cross corridors (ensures "books in the middle" vibe)
+    const midX = Math.floor(MAP_W / 2);
+    const midY = Math.floor(MAP_H / 2);
+    for (let x = 2; x < MAP_W-2; x++) map[idx(x,midY)] = T_FLOOR;
+    for (let y = 2; y < MAP_H-2; y++) map[idx(midX,y)] = T_FLOOR;
+
+    // densify center block
+    densifyCenter(map);
+
+    // sprinkle shelves adjacent to corridors
+    for (let y = 2; y < MAP_H-2; y++) {
+      for (let x = 2; x < MAP_W-2; x++) {
+        if (map[idx(x,y)] === T_FLOOR && rng() < 0.22) {
+          const d = choice(rng, [[1,0],[-1,0],[0,1],[0,-1]]);
+          const nx = x + d[0], ny = y + d[1];
+          if (map[idx(nx,ny)] === T_FLOOR) continue;
+          map[idx(nx,ny)] = T_WALL;
+        }
+      }
+    }
+
+    // borders
+    for (let x = 0; x < MAP_W; x++) { map[idx(x,0)]=T_WALL; map[idx(x,MAP_H-1)]=T_WALL; }
+    for (let y = 0; y < MAP_H; y++) { map[idx(0,y)]=T_WALL; map[idx(MAP_W-1,y)]=T_WALL; }
+
+    // the gap
+    applyGap(map, lvl, rng);
+
+    return map;
+  }
+
+  function densifyCenter(map) {
+    const midX = Math.floor(MAP_W / 2);
+    const midY = Math.floor(MAP_H / 2);
+    const w = 19, h = 19;
+    const x0 = midX - Math.floor(w/2);
+    const y0 = midY - Math.floor(h/2);
+
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) map[idx(x,y)] = T_WALL;
+
+    for (let y = y0 + 1; y < y0 + h - 1; y++) {
+      for (let x = x0 + 1; x < x0 + w - 1; x++) {
+        const lane = (x % 3 === 0) || (y % 3 === 0);
+        if (lane) map[idx(x,y)] = T_FLOOR;
+      }
+    }
+
+    for (let x = x0; x < x0 + w; x++) map[idx(x,midY)] = T_FLOOR;
+    for (let y = y0; y < y0 + h; y++) map[idx(midX,y)] = T_FLOOR;
+  }
+
+  function applyGap(map, lvl, rng) {
+    const gapW = 5, gapH = 9;
+    const baseX = Math.floor(MAP_W * 0.68);
+    const baseY = Math.floor(MAP_H * 0.36);
+    const jitterX = rInt(rng, -4, 4) + Math.floor((lvl) * 0.05);
+    const jitterY = rInt(rng, -4, 4) - Math.floor((lvl) * 0.05);
+    const gx0 = clamp(baseX + jitterX - Math.floor(gapW/2), 3, MAP_W-4-gapW);
+    const gy0 = clamp(baseY + jitterY - Math.floor(gapH/2), 3, MAP_H-4-gapH);
+
+    for (let y = gy0; y < gy0 + gapH; y++) {
+      for (let x = gx0; x < gx0 + gapW; x++) {
+        const inCenter = Math.abs(x - Math.floor(MAP_W/2)) < 10 && Math.abs(y - Math.floor(MAP_H/2)) < 10;
+        if (inCenter && rng() < 0.85) continue;
+        map[idx(x,y)] = T_HOLE;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Rest rooms (derived per floor)
+  // ------------------------------------------------------------
+  function placeRestRoomsOnFloor(lvl, map, rng) {
+    // carve up to REST_ROOMS_PER_FLOOR rooms; deterministic from floor seed
+    let placed = 0;
+    for (let attempts = 0; attempts < 20000 && placed < REST_ROOMS_PER_FLOOR; attempts++) {
+      const rw = rInt(rng, 6, 8);
+      const rh = rInt(rng, 6, 8);
+      const x0 = rInt(rng, 3, MAP_W - 4 - rw);
+      const y0 = rInt(rng, 3, MAP_H - 4 - rh);
+
+      // avoid center
+      const midX = Math.floor(MAP_W/2), midY = Math.floor(MAP_H/2);
+      const centerDist = Math.abs((x0+rw/2) - midX) + Math.abs((y0+rh/2) - midY);
+      if (centerDist < 18) continue;
+
+      // avoid holes
+      let nearHole = false;
+      for (let y = y0-1; y < y0 + rh + 1; y++) for (let x = x0-1; x < x0 + rw + 1; x++) {
+        const t = (x<0||y<0||x>=MAP_W||y>=MAP_H) ? T_WALL : map[idx(x,y)];
+        if (t === T_HOLE) nearHole = true;
+      }
+      if (nearHole) continue;
+
+      // build
+      for (let y = y0; y < y0 + rh; y++) {
+        for (let x = x0; x < x0 + rw; x++) {
+          const edge = (x === x0 || y === y0 || x === x0 + rw - 1 || y === y0 + rh - 1);
+          map[idx(x,y)] = edge ? T_RESTWALL : T_RESTFLOOR;
+        }
+      }
+
+      // door
+      const doorSide = choice(rng, ["N","S","E","W"]);
+      let dx = x0 + Math.floor(rw/2);
+      let dy = y0 + Math.floor(rh/2);
+      if (doorSide === "N") { dy = y0; }
+      if (doorSide === "S") { dy = y0 + rh - 1; }
+      if (doorSide === "W") { dx = x0; }
+      if (doorSide === "E") { dx = x0 + rw - 1; }
+      map[idx(dx,dy)] = T_FLOOR;
+
+      // bed
+      let bx = x0 + 2;
+      let by = y0 + 2;
+      if (doorSide === "W") bx = x0 + rw - 3;
+      if (doorSide === "E") bx = x0 + 2;
+      if (doorSide === "N") by = y0 + rh - 3;
+      if (doorSide === "S") by = y0 + 2;
+      map[idx(bx,by)] = T_BED;
+
+      placed++;
+    }
+  }
+
+  function findNearbyBed(lvl, sx, sy) {
+    for (let r = 0; r < 12; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = sx + dx, y = sy + dy;
+        if (tileAt(lvl, x, y) === T_BED) return { lvl, x, y };
+      }
+    }
+    return null;
+  }
+
+  function handleRestEntry() {
+    const tx = Math.floor(player.x);
+    const ty = Math.floor(player.y);
+    const t = tileAt(player.level, tx, ty);
+    const inRest = isRestTile(t);
+
+    if (inRest && !wasInRest) {
+      const bed = findNearbyBed(player.level, tx, ty);
+      if (bed) lastRest = bed;
+
+      player.despair = 0;
+      saveGame();
+      flashMsg("Rest Room. Despair resets. Saved.", 1600);
+    }
+    wasInRest = inRest;
+  }
+
+  function teleportToRest() {
+    if (!lastRest) { flashMsg("No Rest Room anchor yet.", 1200); return; }
+    player.level = lastRest.lvl;
+    player.x = lastRest.x + 0.5;
+    player.y = lastRest.y + 0.5;
+    player.despair = 0;
+    markVisited();
+    saveGame();
+    flashMsg("You return to the bed.", 1200);
+  }
+
+  // ------------------------------------------------------------
+  // Stairs linking (derived, stored as links; no full floor storage)
+  // ------------------------------------------------------------
+  function findGoodFloorCellOnMap(map, rng, preferOpen=false) {
+    for (let tries = 0; tries < 15000; tries++) {
+      const x = rInt(rng, 3, MAP_W-4), y = rInt(rng, 3, MAP_H-4);
+      if (map[idx(x,y)] !== T_FLOOR) continue;
+
+      // avoid holes adjacency
+      const nearHole =
+        map[idx(x+1,y)]===T_HOLE || map[idx(x-1,y)]===T_HOLE || map[idx(x,y+1)]===T_HOLE || map[idx(x,y-1)]===T_HOLE;
+      if (nearHole) continue;
+
+      if (preferOpen) {
+        let open = 0;
+        if (map[idx(x+1,y)] === T_FLOOR) open++;
+        if (map[idx(x-1,y)] === T_FLOOR) open++;
+        if (map[idx(x,y+1)] === T_FLOOR) open++;
+        if (map[idx(x,y-1)] === T_FLOOR) open++;
+        if (open < 3) continue;
+      }
+      return {x,y};
+    }
+    return {x:3,y:3};
+  }
+
+  function ensureStairsForLevel(lvl, map) {
+    // We define "up stairs" on this level leading to lvl+1.
+    // Down stairs on this level are created when lvl+1 is created (as its up stairs).
+    // We link with deterministic positions based on both floor seeds.
+
+    // Generate up stairs links
+    {
+      const sA = getFloorSeed(lvl);
+      const sB = getFloorSeed(lvl + 1); // this reserves a seed for the next floor too
+      const pairSeed = (sA ^ ((sB * 1597334677)>>>0) ^ 0xA5A5A5A5) >>> 0;
+      const rng = mulberry32(pairSeed);
+
+      let made = 0;
+      const usedHere = new Set();
+
+      while (made < STAIRS_PER_FLOOR) {
+        const a = findGoodFloorCellOnMap(map, rng, true);
+        const keyA = `${a.x},${a.y}`;
+        if (usedHere.has(keyA)) continue;
+        usedHere.add(keyA);
+
+        // pick destination cell on next floor (generate its map if needed later)
+        const nextMap = getFloor(lvl + 1);
+        const b = findGoodFloorCellOnMap(nextMap, rng, true);
+
+        // set tiles
+        map[idx(a.x,a.y)] = T_UP;
+        nextMap[idx(b.x,b.y)] = T_DOWN;
+
+        // link both ways
+        stairLinks.set(keyXY(lvl, a.x, a.y), { lvl: lvl + 1, x: b.x, y: b.y });
+        stairLinks.set(keyXY(lvl + 1, b.x, b.y), { lvl: lvl, x: a.x, y: a.y });
+
+        made++;
+      }
+    }
+
+    // Also ensure links to lvl-1 exist if lvl>0 by forcing generation of lvl-1 up stairs earlier.
+    // If lvl-1 exists, it will already have created down stairs on this floor.
+    if (lvl > 0) {
+      // trigger generation of lvl-1 to ensure it placed its up stairs and thus down stairs here
+      getFloor(lvl - 1);
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Target placement (one wall tile location, guaranteed)
+  // ------------------------------------------------------------
+  function chooseTargetWall() {
+    // bias deeper by picking a target several levels down
+    const targetLevel = 12 + (Math.floor(Math.random() * 30)); // early-mid descent; still reachable
+    const lvl = Math.max(0, targetLevel);
+
+    // make sure that floor exists (seed is fine) and pick a wall near walkable space
+    const map = getFloor(lvl);
+    const rng = mulberry32((getFloorSeed(lvl) ^ 0xC001C0DE) >>> 0);
+
+    for (let tries = 0; tries < 40000; tries++) {
+      const x = rInt(rng, 2, MAP_W-3);
+      const y = rInt(rng, 2, MAP_H-3);
+      if (map[idx(x,y)] !== T_WALL) continue;
+
+      const nearWalk =
+        (isWalkable(map[idx(x+1,y)]) && map[idx(x+1,y)] !== T_HOLE) ||
+        (isWalkable(map[idx(x-1,y)]) && map[idx(x-1,y)] !== T_HOLE) ||
+        (isWalkable(map[idx(x,y+1)]) && map[idx(x,y+1)] !== T_HOLE) ||
+        (isWalkable(map[idx(x,y-1)]) && map[idx(x,y-1)] !== T_HOLE);
+
+      if (!nearWalk) continue;
+
+      targetKey = keyXY(lvl, x, y);
+      return;
+    }
+
+    // fallback
+    targetKey = keyXY(lvl, 3, 3);
+  }
+
+  // ------------------------------------------------------------
+  // Perfect memory / visited
+  // ------------------------------------------------------------
+  function markVisited() {
+    visited.add(keyXY(player.level, Math.floor(player.x), Math.floor(player.y)));
+  }
+  function countVisitedThisLevel(lvl) {
+    let n = 0;
+    const prefix = lvl + ",";
+    for (const k of visited) if (k.startsWith(prefix)) n++;
+    return n;
+  }
+
+  // ------------------------------------------------------------
+  // Despair
+  // ------------------------------------------------------------
+  function hallucinating(){ return player.despair >= DESPAIR_HALLUCINATION_START; }
+  function addDespair(d){ player.despair = clamp(player.despair + d, 0, 100); }
+
+  function updateDespair(dt) {
+    const depth = Math.max(0, player.level);
+    addDespair(dt * (DESPAIR_BASE_PER_SEC + depth * DESPAIR_DEPTH_EXTRA));
+
+    // tiny recovery when standing still
+    if (!keys.has("w") && !keys.has("a") && !keys.has("s") && !keys.has("d") && !keys.has("shift") && player.falling === 0) {
+      addDespair(-dt * 0.10);
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Raycasting
+  // ------------------------------------------------------------
+  function castRay(ox, oy, angle, lvl) {
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    let mx = Math.floor(ox), my = Math.floor(oy);
+
+    const deltaDistX = Math.abs(1 / (dx === 0 ? 1e-9 : dx));
+    const deltaDistY = Math.abs(1 / (dy === 0 ? 1e-9 : dy));
+
+    let stepX, stepY, sideDistX, sideDistY;
+
+    if (dx < 0) { stepX = -1; sideDistX = (ox - mx) * deltaDistX; }
+    else { stepX = 1; sideDistX = (mx + 1.0 - ox) * deltaDistX; }
+
+    if (dy < 0) { stepY = -1; sideDistY = (oy - my) * deltaDistY; }
+    else { stepY = 1; sideDistY = (my + 1.0 - oy) * deltaDistY; }
+
+    let hit = false, side = 0, dist = 0;
+
+    while (!hit) {
+      if (sideDistX < sideDistY) { sideDistX += deltaDistX; mx += stepX; side = 0; }
+      else { sideDistY += deltaDistY; my += stepY; side = 1; }
+
+      if (mx < 0 || my < 0 || mx >= MAP_W || my >= MAP_H) { hit = true; dist = MAX_DIST; break; }
+      if (isWall(lvl, mx, my)) {
+        hit = true;
+        if (side === 0) dist = (mx - ox + (1 - stepX) / 2) / (dx === 0 ? 1e-9 : dx);
+        else dist = (my - oy + (1 - stepY) / 2) / (dy === 0 ? 1e-9 : dy);
+      }
+      if (sideDistX > MAX_DIST && sideDistY > MAX_DIST) { hit = true; dist = MAX_DIST; }
+    }
+    return { mx, my, dist: Math.min(Math.abs(dist), MAX_DIST), side };
+  }
+
+  // ------------------------------------------------------------
+  // Falling
+  // ------------------------------------------------------------
+  function nudgeToSafeFloor() {
+    const lvl = player.level;
+    const sx = Math.floor(player.x), sy = Math.floor(player.y);
+    for (let r = 0; r < 12; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = sx + dx, y = sy + dy;
+        const t = tileAt(lvl, x, y);
+        if (isWalkable(t) && t !== T_HOLE) {
+          player.x = x + 0.5;
+          player.y = y + 0.5;
+          return;
+        }
+      }
+    }
+  }
+
+  function fallDown() {
+    if (player.falling > 0) return;
+    player.falling = 1;
+    addDespair(DESPAIR_FALL_SPIKE);
+
+    const startLvl = player.level;
+    flashMsg("You slip. The Gap takes you.", 1400);
+
+    setTimeout(() => {
+      // fall one level down if possible
+      if (startLvl > 0) {
+        player.level = startLvl - 1;
+        getFloor(player.level);
+        nudgeToSafeFloor();
+        flashMsg("You hit a lower level. Shelves, again.", 1500);
+      } else {
+        addDespair(DESPAIR_FALL_SPIKE + 8);
+        placePlayerAtStart();
+        flashMsg("You wake at the entrance. It remembers you.", 1800);
+      }
+      player.falling = 0;
+      markVisited();
+    }, 450);
+  }
+
+  // ------------------------------------------------------------
+  // Reading: each wall has 10 slots (0..9)
+  // ------------------------------------------------------------
+  function tryReadWall() {
+    if (player.falling > 0) return;
+
+    const jitter = hallucinating() ? (Math.sin(player.timeInStacks * 4.0) * 0.015) : 0;
+    const aimAngle = player.a + jitter;
+
+    const lvl = player.level;
+    const hit = castRay(player.x, player.y, aimAngle, lvl);
+
+    if (hit.dist > 1.6) { flashMsg("Too far. Get closer to the spine.", 900); addDespair(0.15); return; }
+
+    const wx = hit.mx, wy = hit.my;
+    if (tileAt(lvl, wx, wy) !== T_WALL) { flashMsg("Nothing to read here.", 900); addDespair(0.10); return; }
+
+    const wKey = keyXY(lvl, wx, wy);
+    const slot = ((wallSlot.get(wKey) ?? -1) + 1) % 10; // cycle
+    wallSlot.set(wKey, slot);
+
+    player.checked++;
+    addDespair(DESPAIR_READ_COST + (player.despair / 100) * 0.10);
+
+    // Force target wall to contain the target title on slot 0 (and still show cycling)
+    let title;
+    if (wKey === targetKey && slot === 0) {
+      title = TARGET_NORM;
+    } else {
+      const fSeed = getFloorSeed(lvl);
+      title = titleForWallSlot(globalSeed, fSeed, wx, wy, slot);
+    }
+
+    // Hallucinations: occasionally swap one character visually, but do not change underlying title
+    if (hallucinating() && Math.random() < 0.08) {
+      title = glitchTitle(title);
+    }
+
+    if (title === TARGET_NORM) {
+      player.found = true;
+      flashMsg(`You pull it out. "${TARGET_NORM}".`, 2400);
+      addDespair(-22);
+      saveGame();
+      return;
+    }
+
+    flashMsg(`Wall(${wx},${wy}) Slot ${slot+1}/10: "${title}"`, 1600);
+  }
+
+  function glitchTitle(t) {
+    const i = Math.floor(Math.random() * t.length);
+    const c = ALPH[Math.floor(Math.random() * 27)];
+    return t.slice(0,i) + c + t.slice(i+1);
+  }
+
+  // ------------------------------------------------------------
+  // Stairs interaction
+  // ------------------------------------------------------------
+  function useAction() {
+    const px = Math.floor(player.x), py = Math.floor(player.y);
+    const under = tileAt(player.level, px, py);
+
+    if (under === T_UP || under === T_DOWN) {
+      const link = stairLinks.get(keyXY(player.level, px, py));
+      if (!link) { flashMsg("These stairs do not lead anywhere.", 1200); return; }
+
+      player.level = link.lvl;
+      getFloor(player.level);
+      player.x = link.x + 0.5;
+      player.y = link.y + 0.5;
+
+      if (under === T_UP) addDespair(-3);
+      else addDespair(+2);
+
+      markVisited();
+      flashMsg(under === T_UP ? "You climb." : "You descend.", 1000);
+      saveGame();
+      return;
+    }
+
+    // otherwise: read wall
+    tryReadWall();
+  }
+
+  // ------------------------------------------------------------
+  // Marker sprites (stairs/beds) - boosted visibility
+  // ------------------------------------------------------------
+  function scanNearbyMarkers() {
+    const markers = [];
+    const lvl = player.level;
+    const cx = Math.floor(player.x);
+    const cy = Math.floor(player.y);
+
+    for (let y = cy - MARKER_SCAN_RADIUS; y <= cy + MARKER_SCAN_RADIUS; y++) {
+      for (let x = cx - MARKER_SCAN_RADIUS; x <= cx + MARKER_SCAN_RADIUS; x++) {
+        const t = tileAt(lvl, x, y);
+        if (t !== T_UP && t !== T_DOWN && t !== T_BED) continue;
+
+        const dx = (x + 0.5) - player.x;
+        const dy = (y + 0.5) - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.01 || dist > MARKER_MAX_DIST) continue;
+
+        markers.push({ x: x + 0.5, y: y + 0.5, dist, t });
+      }
+    }
+
+    // draw far-to-near so near pillars overlay cleanly
+    markers.sort((a,b) => b.dist - a.dist);
+    return markers;
+  }
+
+  function drawMarkerBillboard(obj, pulse) {
+    const dx = obj.x - player.x;
+    const dy = obj.y - player.y;
+    const ang = Math.atan2(dy, dx);
+    const rel = wrapAngle(ang - player.a);
+
+    if (Math.abs(rel) > FOV * 0.60) return;
+
+    const dist = obj.dist;
+    const sx = (0.5 + (Math.tan(rel) / Math.tan(FOV/2)) * 0.5) * RENDER_W;
+
+    // rough occlusion check
+    const hit = castRay(player.x, player.y, player.a + rel, player.level);
+    if (hit.dist < dist - 0.12) return;
+
+    const size = clamp(((RENDER_H * 0.70) / (dist + 0.2)) * MARKER_SCALE, 10, 96);
+    const h = size * 1.8;
+    const w = size * 0.70;
+
+    const x0 = Math.floor(sx - w/2);
+    const y0 = Math.floor((RENDER_H/2) - h/2 + (dist * 0.16));
+
+    let r=180,g=220,b=180;
+    if (obj.t === T_UP)   { r=140; g=255; b=140; }
+    if (obj.t === T_DOWN) { r=120; g=245; b=240; }
+    if (obj.t === T_BED)  { r=220; g=190; b=255; }
+
+    const alpha = clamp(0.88 - (dist / MARKER_MAX_DIST) * 0.42, 0.22, 0.90) * (0.78 + 0.22 * pulse);
+
+    // glow halo
+    octx.fillStyle = `rgba(${r},${g},${b},${alpha * 0.18})`;
+    octx.fillRect(x0 - 3, y0 - 6, w + 6, h + 12);
+
+    // pillar
+    octx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
+    octx.fillRect(x0, y0, w, h);
+
+    // bright core
+    octx.fillStyle = `rgba(255,255,255,${alpha * 0.28})`;
+    octx.fillRect(x0 + Math.floor(w*0.38), y0, Math.max(1, Math.floor(w*0.24)), h);
+
+    // top cap
+    octx.fillStyle = `rgba(255,255,255,${alpha * 0.22})`;
+    octx.fillRect(x0 - 1, y0 - 2, w + 2, 3);
+  }
+
+  function nearStairsHint() {
+    const lvl = player.level;
+    const px = Math.floor(player.x);
+    const py = Math.floor(player.y);
+    let best = null;
+
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const x = px + dx, y = py + dy;
+      const t = tileAt(lvl, x, y);
+      if (t !== T_UP && t !== T_DOWN) continue;
+
+      const dd = Math.hypot(dx, dy);
+      if (!best || dd < best.d) best = { d: dd, t, x, y };
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------
+  // Rendering
+  // ------------------------------------------------------------
+  function draw() {
+    // ceiling + floor (not black)
+    octx.fillStyle = "rgb(18, 22, 28)";
+    octx.fillRect(0, 0, RENDER_W, RENDER_H / 2);
+    octx.fillStyle = "rgb(22, 18, 14)";
+    octx.fillRect(0, RENDER_H / 2, RENDER_W, RENDER_H / 2);
+
+    octx.fillStyle = "rgba(255,255,255,0.02)";
+    for (let y = Math.floor(RENDER_H/2); y < RENDER_H; y += 3) octx.fillRect(0, y, RENDER_W, 1);
+
+    const despairN = clamp(player.despair / 100, 0, 1);
+    const hallu = hallucinating();
+
+    let renderAngle = player.a;
+    if (hallu) {
+      renderAngle += Math.sin(player.timeInStacks * 3.1) * 0.03;
+      renderAngle += (Math.random() - 0.5) * 0.012;
+    }
+
+    // walls
+    for (let x = 0; x < RENDER_W; x++) {
+      const cameraX = (2 * x) / RENDER_W - 1;
+      const rayAngle = renderAngle + Math.atan(cameraX * Math.tan(FOV / 2) * 2);
+      const hit = castRay(player.x, player.y, rayAngle, player.level);
+
+      const d = Math.max(0.0001, hit.dist * Math.cos(rayAngle - renderAngle));
+      const wallH = Math.min(RENDER_H, (RENDER_H * 0.9) / d);
+      const y0 = Math.floor((RENDER_H - wallH) / 2);
+
+      const fog = clamp((d - 2) / (MAX_DIST - 2), 0, 1);
+      const shadeBase = hit.side === 1 ? 0.78 : 0.92;
+
+      const wt = tileAt(player.level, hit.mx, hit.my);
+      const restWall = (wt === T_RESTWALL);
+
+      const baseR = restWall ? 130 : 160;
+      const baseG = restWall ? 130 : 120;
+      const baseB = restWall ? 170 : 90;
+
+      const light = shadeBase * (1 - 0.75 * fog) * (1 - 0.12 * despairN);
+      const bandSeed = ((hit.mx * 97) ^ (hit.my * 193) ^ (x * 7) ^ (player.level * 313)) & 15;
+      const band = (bandSeed < 3) ? 0.75 : (bandSeed < 7 ? 0.88 : 1.0);
+
+      let r = Math.floor(baseR * light * band);
+      let g = Math.floor(baseG * light * band);
+      let b = Math.floor(baseB * light * band);
+
+      if (hallu && d > 10 && Math.random() < 0.02) { r = Math.min(255, r + 40); b = Math.min(255, b + 60); }
+
+      octx.fillStyle = `rgb(${r},${g},${b})`;
+      octx.fillRect(x, y0, 1, wallH);
+
+      if ((x + hit.mx + hit.my + player.level) % 5 === 0) {
+        octx.fillStyle = `rgba(0,0,0,${0.10 + fog * 0.20})`;
+        octx.fillRect(x, y0, 1, wallH);
+      }
+    }
+
+    // markers
+    const pulse = 0.5 + 0.5 * Math.sin(player.timeInStacks * 4.0);
+    const markers = scanNearbyMarkers();
+    for (let i = 0; i < markers.length; i++) drawMarkerBillboard(markers[i], pulse);
+
+    // haze + hallucination noise
+    const haze = clamp(0.06 + despairN * 0.45, 0, 0.62);
+    octx.fillStyle = `rgba(40, 0, 0, ${haze})`;
+    octx.fillRect(0, 0, RENDER_W, RENDER_H);
+
+    if (hallu) {
+      const a = 0.04 + (despairN - (DESPAIR_HALLUCINATION_START/100)) * 0.06;
+      octx.fillStyle = `rgba(255,255,255,${clamp(a, 0.04, 0.12)})`;
+      for (let i = 0; i < 90; i++) octx.fillRect(Math.floor(Math.random()*RENDER_W), Math.floor(Math.random()*RENDER_H), 1, 1);
+    }
+
+    if (player.falling > 0) {
+      octx.fillStyle = "rgba(0,0,0,0.65)";
+      octx.fillRect(0, 0, RENDER_W, RENDER_H);
+    }
+
+    // upscale
+    ctx.imageSmoothingEnabled = false;
+    const wobble = hallu ? Math.floor(Math.sin(player.timeInStacks * 6.0) * 2) : 0;
+    ctx.drawImage(off, wobble, 0, canvas.width, canvas.height);
+
+    overlayEl.style.opacity = String(0.38 + despairN * 0.35);
+
+    drawHUD();
+    drawMinimap();
+
+    requestAnimationFrame(draw);
+  }
+
+  function drawHUD() {
+    const mins = Math.floor(player.timeInStacks / 60);
+    const secs = Math.floor(player.timeInStacks % 60).toString().padStart(2, "0");
+    const despairPct = Math.round(player.despair);
+
+    const px = Math.floor(player.x), py = Math.floor(player.y);
+    const under = tileAt(player.level, px, py);
+
+    let underTxt = "Floor";
+    if (under === T_UP) underTxt = "Stairs Up";
+    if (under === T_DOWN) underTxt = "Stairs Down";
+    if (under === T_HOLE) underTxt = "Gap";
+    if (under === T_BED) underTxt = "Bed";
+    if (under === T_RESTFLOOR) underTxt = "Rest Room";
+
+    const restHint = lastRest
+      ? `<div class="small" style="margin-top:6px;">Rest Anchor: L${lastRest.lvl} at (${lastRest.x}, ${lastRest.y}) | <span class="kbd">T</span></div>`
+      : `<div class="small" style="margin-top:6px;">Find a Rest Room to create an anchor.</div>`;
+
+    const stairNear = nearStairsHint();
+    const stairHint = stairNear
+      ? `<div class="small" style="margin-top:6px; color: rgba(180,255,180,0.90);">
+           Stairwell nearby at (${stairNear.x},${stairNear.y}). Follow the bright pillar. Press <span class="kbd">E</span> while standing on it.
+         </div>`
+      : "";
+
+    const halluTxt = hallucinating()
+      ? `<div style="margin-top:6px; color: rgba(255,180,255,0.85);">Hallucinating</div>`
+      : "";
+
+    statsEl.innerHTML = `
+      <div><b>Objective:</b> Find <i>${TARGET_NORM}</i> (will appear on the target wall’s Slot 1/10)</div>
+      <div>Level: <b>${player.level}</b> <span style="opacity:0.7">(${underTxt})</span></div>
+      <div>Reads: <b>${player.checked}</b></div>
+      <div>Time: <b>${mins}:${secs}</b></div>
+      <div style="margin-top:6px;"><b>Despair:</b> <b>${despairPct}%</b></div>
+      <div class="barWrap"><div class="barFill" style="width:${despairPct}%;"></div></div>
+      ${halluTxt}
+      ${stairHint}
+      ${restHint}
+      <div class="small" style="margin-top:6px;">Map: ${minimapOn ? "ON" : "OFF"} | Visited cells (this level): <b>${countVisitedThisLevel(player.level)}</b></div>
+      <div class="small">Floors generated: ${floorSeeds.size} | Global seed: ${globalSeed}</div>
+    `;
+  }
+
+  // ------------------------------------------------------------
+  // Minimap
+  // ------------------------------------------------------------
+  function toggleMinimap() {
+    minimapOn = !minimapOn;
+    minimapWrap.style.display = minimapOn ? "block" : "none";
+    flashMsg(minimapOn ? "Perfect memory: map open." : "Map closed.", 900);
+  }
+
+  function drawMinimap() {
+    if (!minimapOn) return;
+
+    if (hallucinating() && Math.random() < 0.05) {
+      mapCtx.fillStyle = "#000";
+      mapCtx.fillRect(0,0,128,128);
+      return;
+    }
+
+    const lvl = player.level;
+    const view = 33;
+    const half = Math.floor(view / 2);
+    const px = Math.floor(player.x);
+    const py = Math.floor(player.y);
+
+    mapCtx.fillStyle = "#000";
+    mapCtx.fillRect(0,0,128,128);
+
+    const cellSize = 128 / view;
+
+    for (let oy = -half; oy <= half; oy++) {
+      for (let ox = -half; ox <= half; ox++) {
+        const x = px + ox;
+        const y = py + oy;
+        const gx = (ox + half) * cellSize;
+        const gy = (oy + half) * cellSize;
+
+        const k = keyXY(lvl, x, y);
+        if (!visited.has(k)) {
+          mapCtx.fillStyle = "rgba(0,0,0,0.95)";
+          mapCtx.fillRect(gx, gy, cellSize, cellSize);
+          continue;
+        }
+
+        const t = tileAt(lvl, x, y);
+
+        if (t === T_WALL) mapCtx.fillStyle = "rgba(190,160,120,0.90)";
+        else if (t === T_RESTWALL) mapCtx.fillStyle = "rgba(160,160,215,0.85)";
+        else if (t === T_RESTFLOOR) mapCtx.fillStyle = "rgba(110,110,150,0.75)";
+        else if (t === T_HOLE) mapCtx.fillStyle = "rgba(20,0,0,0.92)";
+        else if (t === T_BED) mapCtx.fillStyle = "rgba(210,210,255,0.95)";
+        else if (t === T_UP || t === T_DOWN) mapCtx.fillStyle = "rgba(180,255,180,0.95)";
+        else mapCtx.fillStyle = "rgba(80,80,80,0.85)";
+
+        mapCtx.fillRect(gx, gy, cellSize, cellSize);
+      }
+    }
+
+    mapCtx.fillStyle = "rgba(255,255,255,0.95)";
+    mapCtx.beginPath();
+    mapCtx.arc(64, 64, 3.2, 0, Math.PI*2);
+    mapCtx.fill();
+
+    mapCtx.strokeStyle = "rgba(255,255,255,0.85)";
+    mapCtx.beginPath();
+    mapCtx.moveTo(64,64);
+    mapCtx.lineTo(64 + Math.cos(player.a) * 10, 64 + Math.sin(player.a) * 10);
+    mapCtx.stroke();
+  }
+
+  // ------------------------------------------------------------
+  // Movement / collision
+  // ------------------------------------------------------------
+  const keys = new Set();
+
+  function canMoveTo(lvl, nx, ny) {
+    const r = 0.18;
+    function ok(px, py) { return !isWall(lvl, Math.floor(px), Math.floor(py)); }
+    return ok(nx - r, ny - r) && ok(nx + r, ny - r) && ok(nx - r, ny + r) && ok(nx + r, ny + r);
+  }
+
+  function move(dt) {
+    if (player.falling > 0) return;
+
+    const turnSpeed = 2.0;
+    if (keys.has("arrowleft")) player.a -= turnSpeed * dt;
+    if (keys.has("arrowright")) player.a += turnSpeed * dt;
+
+    const forward = (keys.has("w") ? 1 : 0) + (keys.has("s") ? -1 : 0);
+    const strafe  = (keys.has("d") ? 1 : 0) + (keys.has("a") ? -1 : 0);
+
+    const despairN = clamp(player.despair / 100, 0, 1);
+    const drag = (despairN < 0.84) ? 1.0 : (1.0 - (despairN - 0.84) * 0.45);
+
+    const sprint = keys.has("shift") ? 1.7 : 1.0;
+    const speed = 2.35 * sprint * drag;
+
+    const drift = hallucinating() ? (Math.sin(player.timeInStacks * 1.7) * 0.06) : 0;
+
+    const dx = (Math.cos(player.a) * forward + Math.cos(player.a + Math.PI/2) * strafe + Math.cos(player.a) * drift) * speed * dt;
+    const dy = (Math.sin(player.a) * forward + Math.sin(player.a + Math.PI/2) * strafe + Math.sin(player.a) * drift) * speed * dt;
+
+    const nx = player.x + dx;
+    const ny = player.y + dy;
+
+    let moved = false;
+    if (canMoveTo(player.level, nx, player.y)) { player.x = nx; moved = true; }
+    if (canMoveTo(player.level, player.x, ny)) { player.y = ny; moved = true; }
+    if (moved) markVisited();
+
+    handleRestEntry();
+
+    const tx = Math.floor(player.x), ty = Math.floor(player.y);
+    if (tileAt(player.level, tx, ty) === T_HOLE) fallDown();
+  }
+
+  // ------------------------------------------------------------
+  // Mouse look
+  // ------------------------------------------------------------
+  let mouseLookEnabled = false;
+  let lastMouseX = null;
+
+  function onMouseMove(e) {
+    if (!mouseLookEnabled) return;
+    if (lastMouseX == null) lastMouseX = e.clientX;
+    const dx = e.movementX ?? (e.clientX - lastMouseX);
+    lastMouseX = e.clientX;
+    player.a += dx * 0.0022;
+  }
+
+  function enableMouseLook() {
+    mouseLookEnabled = true;
+    canvas.requestPointerLock?.();
+    window.addEventListener("mousemove", onMouseMove);
+    toggleMouseBtn.textContent = "Disable mouse look";
+  }
+
+  function disableMouseLook() {
+    mouseLookEnabled = false;
+    document.exitPointerLock?.();
+    window.removeEventListener("mousemove", onMouseMove);
+    toggleMouseBtn.textContent = "Enable mouse look";
+  }
+
+  // ------------------------------------------------------------
+  // Save/load
+  // ------------------------------------------------------------
+  function saveGame() {
+    const payload = {
+      version: 5,
+      savedAt: new Date().toISOString(),
+      globalSeed,
+      player: {
+        x: player.x, y: player.y, a: player.a,
+        level: player.level,
+        checked: player.checked,
+        found: player.found,
+        timeInStacks: player.timeInStacks,
+        despair: player.despair
+      },
+      targetKey,
+      lastRest,
+      // floor seeds only (small)
+      floorSeeds: Array.from(floorSeeds.entries()),
+      // stair links can be re-derived but we store for stability
+      stairLinks: Array.from(stairLinks.entries()),
+      // optional perfect memory and slot memory
+      visited: Array.from(visited.values()).slice(-25000), // cap to keep save bounded
+      wallSlot: Array.from(wallSlot.entries()).slice(-25000)
+    };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      updateSaveMeta();
+    } catch {
+      flashMsg("Save failed (storage full or blocked).", 1600);
+    }
+  }
+
+  function loadGame() {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) { flashMsg("No save found.", 1200); return; }
+
+    try {
+      const data = JSON.parse(raw);
+      if (!data || data.version !== 5) { flashMsg("Save incompatible.", 1400); return; }
+
+      globalSeed = data.globalSeed >>> 0;
+
+      // clear caches and restore seeds
+      floorSeeds.clear();
+      for (const [lvl, seed32] of (data.floorSeeds ?? [])) floorSeeds.set(Number(lvl), seed32 >>> 0);
+
+      floorCache.clear();
+      stairLinks.clear();
+      for (const [k,v] of (data.stairLinks ?? [])) stairLinks.set(k, v);
+
+      visited.clear();
+      for (const k of (data.visited ?? [])) visited.add(k);
+
+      wallSlot.clear();
+      for (const [k,v] of (data.wallSlot ?? [])) wallSlot.set(k, v);
+
+      targetKey = data.targetKey ?? null;
+      lastRest = data.lastRest ?? null;
+      wasInRest = false;
+
+      Object.assign(player, data.player);
+      player.falling = 0;
+
+      // ensure current floor exists
+      getFloor(player.level);
+
+      flashMsg("Loaded.", 1200);
+      updateSaveMeta();
+    } catch {
+      flashMsg("Load failed (corrupt save).", 1600);
+    }
+  }
+
+  function updateSaveMeta() {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) { saveMetaEl.textContent = "No local save detected."; return; }
+    try {
+      const data = JSON.parse(raw);
+      const when = data.savedAt ? new Date(data.savedAt) : null;
+      const nice = when ? when.toLocaleString() : "unknown time";
+      const lvl = data.player?.level ?? "?";
+      const reads = data.player?.checked ?? "?";
+      saveMetaEl.textContent = `Save: ${nice} | Level ${lvl} | Reads: ${reads} | Floors generated: ${data.floorSeeds?.length ?? "?"}`;
+    } catch {
+      saveMetaEl.textContent = "Save found, but unreadable.";
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Start / reset
+  // ------------------------------------------------------------
+  function placePlayerAtStart() {
+    player.level = 0;
+    getFloor(0);
+    // find any safe walkable tile
+    const map = getFloor(0);
+    for (let tries = 0; tries < 50000; tries++) {
+      const x = 3 + Math.floor(Math.random() * (MAP_W - 6));
+      const y = 3 + Math.floor(Math.random() * (MAP_H - 6));
+      const t = map[idx(x,y)];
+      if (isWalkable(t) && t !== T_HOLE) {
+        player.x = x + 0.5;
+        player.y = y + 0.5;
+        player.a = Math.random() * Math.PI * 2;
+        return;
+      }
+    }
+    player.x = 3.5; player.y = 3.5;
+  }
+
+  function newRun() {
+    // hard reset everything but keep code simple
+    globalSeed = (Date.now() >>> 0) ^ ((Math.random()*0xFFFFFFFF)>>>0);
+
+    floorSeeds.clear();
+    floorCache.clear();
+    stairLinks.clear();
+    visited.clear();
+    wallSlot.clear();
+
+    player.checked = 0;
+    player.found = false;
+    player.timeInStacks = 0;
+    player.despair = 0;
+    player.falling = 0;
+
+    lastRest = null;
+    wasInRest = false;
+
+    // choose target, then start
+    chooseTargetWall();
+    placePlayerAtStart();
+    markVisited();
+
+    saveGame();
+    flashMsg("A new run begins. The stacks settle.", 1400);
+    updateSaveMeta();
+  }
+
+  // ------------------------------------------------------------
+  // Loop
+  // ------------------------------------------------------------
+  let lastT = performance.now();
+  function tick(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+
+    if (titleCard.style.display === "none") {
+      player.timeInStacks += dt;
+      updateDespair(dt);
+      move(dt);
+
+      if (hallucinating() && Math.random() < 0.004) {
+        flashMsg(choice(Math.random, [
+          "You have been here before.",
+          "That corridor is not real.",
+          "Do not trust the map.",
+          "You are losing time.",
+          "The shelves are breathing."
+        ]), 1200);
+      }
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  function flashMsg(text, ms) {
+    msgEl.textContent = " " + text;
+    msgEl.style.opacity = "1";
+    setTimeout(() => { msgEl.style.opacity = "0"; }, ms);
+  }
+
+  // ------------------------------------------------------------
+  // Controls
+  // ------------------------------------------------------------
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+
+    if (k === "r") newRun();
+    if (k === "e") useAction();
+    if (k === "l") loadGame();
+    if (k === "m") toggleMinimap();
+    if (k === "t") teleportToRest();
+    if (k === "p") saveGame();
+
+    if (e.key === "ArrowLeft") keys.add("arrowleft");
+    if (e.key === "ArrowRight") keys.add("arrowright");
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    keys.delete(k);
+    if (e.key === "ArrowLeft") keys.delete("arrowleft");
+    if (e.key === "ArrowRight") keys.delete("arrowright");
+  });
+
+  toggleMouseBtn.addEventListener("click", () => { mouseLookEnabled ? disableMouseLook() : enableMouseLook(); });
+  startBtn.addEventListener("click", () => { titleCard.style.display = "none"; canvas.focus?.(); });
+  newBtn.addEventListener("click", () => newRun());
+  loadBtn.addEventListener("click", () => { loadGame(); titleCard.style.display = "none"; });
+
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement !== canvas && mouseLookEnabled) lastMouseX = null;
+  });
+
+  // ------------------------------------------------------------
+  // Init
+  // ------------------------------------------------------------
+  updateSaveMeta();
+  // Try auto-load, otherwise new run
+  if (localStorage.getItem(SAVE_KEY)) loadGame();
+  else newRun();
+
+  requestAnimationFrame(draw);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
